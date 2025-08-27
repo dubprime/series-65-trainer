@@ -103,17 +103,51 @@ export default function PerformanceAnalytics() {
 					? "stable"
 					: "declining"
 
+			// Get actual study sessions data from database
+			const { count: sessionsCount } = await supabase
+				.from("study_sessions")
+				.select("*", { count: "exact", head: true })
+				.eq("user_id", user.id)
+
+			// Get session data for calculations
+			const { data: sessions } = await supabase
+				.from("study_sessions")
+				.select("*")
+				.eq("user_id", user.id)
+				.order("started_at", { ascending: false })
+
+			// Calculate average score and best score from sessions
+			const completedSessions = sessions?.filter((s) => !s.is_active) || []
+			const averageScore =
+				completedSessions.length > 0
+					? completedSessions.reduce(
+							(sum, s) => sum + (s.accuracy_percentage || 0),
+							0
+					  ) / completedSessions.length
+					: overallAccuracy
+
+			const bestSessionScore =
+				completedSessions.length > 0
+					? Math.max(
+							...completedSessions.map((s) => s.accuracy_percentage || 0)
+					  )
+					: overallAccuracy
+
+			// Calculate total study time from sessions
+			const totalStudyTime = completedSessions.reduce(
+				(sum, s) => sum + (s.session_duration_seconds || 0),
+				0
+			)
+
 			setPerformanceData({
 				totalQuestions,
-				totalSessions: Math.ceil(totalQuestions / 5), // Assuming 5 questions per session
+				totalSessions: sessionsCount || 0,
 				overallAccuracy,
-				averageScore: overallAccuracy,
-				bestScore: Math.max(
-					...submittedAnswers.map((p) => (p.is_correct ? 100 : 0))
-				),
+				averageScore,
+				bestScore: Math.round(bestSessionScore),
 				weakestCategory,
 				strongestCategory,
-				studyTime: 0, // Would need to track actual study time
+				studyTime: totalStudyTime, // Actual study time in seconds
 				improvementTrend,
 			})
 

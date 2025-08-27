@@ -1,5 +1,8 @@
 -- Create study_sessions table for proper session tracking
-CREATE TABLE IF NOT EXISTS study_sessions (
+-- First drop the table if it exists (to handle previous manual creation)
+DROP TABLE IF EXISTS study_sessions CASCADE;
+
+CREATE TABLE study_sessions (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     started_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
@@ -14,9 +17,9 @@ CREATE TABLE IF NOT EXISTS study_sessions (
 );
 
 -- Create index for efficient queries
-CREATE INDEX IF NOT EXISTS idx_study_sessions_user_id ON study_sessions(user_id);
-CREATE INDEX IF NOT EXISTS idx_study_sessions_started_at ON study_sessions(started_at);
-CREATE INDEX IF NOT EXISTS idx_study_sessions_active ON study_sessions(is_active);
+CREATE INDEX idx_study_sessions_user_id ON study_sessions(user_id);
+CREATE INDEX idx_study_sessions_started_at ON study_sessions(started_at);
+CREATE INDEX idx_study_sessions_active ON study_sessions(is_active);
 
 -- Enable RLS
 ALTER TABLE study_sessions ENABLE ROW LEVEL SECURITY;

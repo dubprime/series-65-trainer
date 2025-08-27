@@ -37,6 +37,7 @@ function QuestionsContent() {
 	const [submitting, setSubmitting] = useState<Record<string, boolean>>({})
 	const [sessionStartTime] = useState<Date>(new Date())
 	const [sessionTime, setSessionTime] = useState<number>(0)
+	const [currentSessionId, setCurrentSessionId] = useState<string | null>(null)
 	const questionsPerPage = 5
 
 	// Filter states
@@ -54,6 +55,7 @@ function QuestionsContent() {
 	useEffect(() => {
 		fetchQuestions()
 		fetchUserProgress()
+		createStudySession()
 
 		// Start session timer
 		const timer = setInterval(() => {
@@ -64,6 +66,70 @@ function QuestionsContent() {
 
 		return () => clearInterval(timer)
 	}, [sessionStartTime])
+
+	// Create a new study session in the database
+	async function createStudySession() {
+		try {
+			const supabase = createClient()
+			const {
+				data: { user },
+			} = await supabase.auth.getUser()
+			if (!user) return
+
+			const { data, error } = await supabase
+				.from("study_sessions")
+				.insert({
+					user_id: user.id,
+					started_at: sessionStartTime.toISOString(),
+					is_active: true,
+				})
+				.select()
+				.single()
+
+			if (error) {
+				console.error("Error creating study session:", error)
+			} else {
+				setCurrentSessionId(data.id)
+				console.log("Study session created:", data.id)
+			}
+		} catch (error) {
+			console.error("Error creating study session:", error)
+		}
+	}
+
+	// Update study session with current progress
+	async function updateStudySession() {
+		if (!currentSessionId) return
+
+		try {
+			const supabase = createClient()
+			const submittedAnswers = Object.values(userAnswers).filter(
+				(a) => a.submitted
+			)
+			const correctAnswers = submittedAnswers.filter((a) => a.is_correct).length
+			const accuracy =
+				submittedAnswers.length > 0
+					? (correctAnswers / submittedAnswers.length) * 100
+					: 0
+
+			const { error } = await supabase
+				.from("study_sessions")
+				.update({
+					total_questions_answered: submittedAnswers.length,
+					correct_answers: correctAnswers,
+					session_duration_seconds: sessionTime,
+					accuracy_percentage: accuracy,
+					updated_at: new Date().toISOString(),
+				})
+				.eq("id", currentSessionId)
+
+			if (error) {
+				console.error("Error updating study session:", error)
+			}
+		} catch (error) {
+			console.error("Error updating study session:", error)
+		}
+	}
 
 	// Define applyFilters function first
 	const applyFilters = useCallback(() => {
@@ -97,7 +163,18 @@ function QuestionsContent() {
 		if (questions.length > 0) {
 			applyFilters()
 		}
-	}, [selectedDifficulty, selectedCategory, selectedTags, questions, applyFilters])
+	}, [
+		selectedDifficulty,
+		selectedCategory,
+		selectedTags,
+		questions,
+		applyFilters,
+	])
+
+	// Update session when answers change
+	useEffect(() => {
+		updateStudySession()
+	}, [userAnswers, sessionTime])
 
 	async function fetchQuestions() {
 		try {

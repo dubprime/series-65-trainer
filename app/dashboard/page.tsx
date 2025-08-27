@@ -1,7 +1,9 @@
 "use client"
 
+import { useState, useEffect } from "react"
 import ProtectedRoute from "@/components/ProtectedRoute"
 import { useAuth } from "@/lib/contexts/AuthContext"
+import { createClient } from "@/lib/supabase/client"
 import Link from "next/link"
 
 export default function DashboardPage() {
@@ -14,6 +16,81 @@ export default function DashboardPage() {
 
 function DashboardContent() {
 	const { user, signOut } = useAuth()
+	const [stats, setStats] = useState({
+		totalQuestions: 0,
+		studySessions: 0,
+		bestScore: 0,
+		loading: true,
+	})
+
+	useEffect(() => {
+		fetchDashboardStats()
+	}, [])
+
+	async function fetchDashboardStats() {
+		try {
+			const supabase = createClient()
+
+			// Get total questions count
+			const { count: questionsCount } = await supabase
+				.from("questions")
+				.select("*", { count: "exact", head: true })
+
+			// Get user data
+			const {
+				data: { user: currentUser },
+			} = await supabase.auth.getUser()
+			if (!currentUser) return
+
+			// Get user progress data for best score calculation
+			const { data: progress } = await supabase
+				.from("user_progress")
+				.select("*")
+				.eq("user_id", currentUser.id)
+				.eq("submitted", true)
+
+			// Calculate best score (overall accuracy)
+			const submittedAnswers = progress || []
+			let bestScore = 0
+			if (submittedAnswers.length > 0) {
+				const correctCount = submittedAnswers.filter((p) => p.is_correct).length
+				bestScore = Math.round((correctCount / submittedAnswers.length) * 100)
+			}
+
+			// Get study sessions count from database
+			const { count: sessionsCount } = await supabase
+				.from("study_sessions")
+				.select("*", { count: "exact", head: true })
+				.eq("user_id", currentUser.id)
+
+			// Check for current active session (fallback to localStorage if no DB session)
+			let totalSessions = sessionsCount || 0
+
+			// If no sessions in DB but we have localStorage data, count as 1 session
+			if (totalSessions === 0) {
+				try {
+					if (
+						localStorage.getItem("lastSessionTime") ||
+						localStorage.getItem("studySessionStart")
+					) {
+						totalSessions = 1
+					}
+				} catch (error) {
+					console.error("Error checking localStorage:", error)
+				}
+			}
+
+			setStats({
+				totalQuestions: questionsCount || 0,
+				studySessions: totalSessions,
+				bestScore,
+				loading: false,
+			})
+		} catch (error) {
+			console.error("Error fetching dashboard stats:", error)
+			setStats((prev) => ({ ...prev, loading: false }))
+		}
+	}
 
 	return (
 		<div className="min-h-screen bg-[#E8F4F8] p-6">
@@ -44,7 +121,9 @@ function DashboardContent() {
 						<div className="flex items-center justify-between">
 							<div>
 								<p className="text-sm text-[#005E7C]">Total Questions</p>
-								<p className="text-2xl font-bold text-[#000022]">6</p>
+								<p className="text-2xl font-bold text-[#000022]">
+									{stats.loading ? "..." : stats.totalQuestions}
+								</p>
 							</div>
 							<div className="text-3xl">📚</div>
 						</div>
@@ -53,7 +132,9 @@ function DashboardContent() {
 						<div className="flex items-center justify-between">
 							<div>
 								<p className="text-sm text-[#005E7C]">Study Sessions</p>
-								<p className="text-2xl font-bold text-[#000022]">0</p>
+								<p className="text-2xl font-bold text-[#000022]">
+									{stats.loading ? "..." : stats.studySessions}
+								</p>
 							</div>
 							<div className="text-3xl">⏱️</div>
 						</div>
@@ -62,7 +143,13 @@ function DashboardContent() {
 						<div className="flex items-center justify-between">
 							<div>
 								<p className="text-sm text-[#005E7C]">Best Score</p>
-								<p className="text-2xl font-bold text-[#000022]">--</p>
+								<p className="text-2xl font-bold text-[#000022]">
+									{stats.loading
+										? "--"
+										: stats.bestScore > 0
+										? `${stats.bestScore}%`
+										: "--"}
+								</p>
 							</div>
 							<div className="text-3xl">🏆</div>
 						</div>
@@ -84,7 +171,7 @@ function DashboardContent() {
 							<div className="text-sm opacity-90">Practice with questions</div>
 						</Link>
 						<Link
-							href="/questions"
+							href="/analytics"
 							className="bg-[#16A34A] text-white p-4 rounded-lg hover:bg-[#15803D] transition-colors text-center"
 						>
 							<div className="text-2xl mb-2">📊</div>
@@ -107,6 +194,16 @@ function DashboardContent() {
 							<div className="font-semibold">Study Manager</div>
 							<div className="text-sm opacity-90">
 								Set goals & plan sessions
+							</div>
+						</Link>
+						<Link
+							href="/vocab-test"
+							className="bg-[#F59E0B] text-white p-4 rounded-lg hover:bg-[#D97706] transition-colors text-center"
+						>
+							<div className="text-2xl mb-2">📚</div>
+							<div className="font-semibold">Vocab Test</div>
+							<div className="text-sm opacity-90">
+								Test your knowledge of key terms
 							</div>
 						</Link>
 					</div>
