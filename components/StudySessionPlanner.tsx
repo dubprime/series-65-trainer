@@ -76,7 +76,7 @@ export default function StudySessionPlanner({ onStartSession }: StudySessionPlan
 				userProgress[p.question_id] = {
 					attempts: p.attempts || 0,
 					correctAttempts: p.correct_attempts || 0,
-					lastAttempted: new Date(p.last_attempted_at),
+					lastAttempted: new Date(p.answered_at),
 				}
 			})
 
