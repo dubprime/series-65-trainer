@@ -243,7 +243,7 @@ function QuestionsContent() {
 					question_id: p.question_id,
 					selected_answer: p.selected_answer,
 					is_correct: p.is_correct,
-					answered_at: new Date(p.last_attempted_at),
+					answered_at: new Date(p.answered_at),
 					submitted: p.submitted,
 				}
 			})
@@ -291,7 +291,14 @@ function QuestionsContent() {
 			const {
 				data: { user },
 			} = await supabase.auth.getUser()
-			if (!user) return
+			
+			console.log("Current user:", user?.id)
+			
+			if (!user) {
+				console.error("No authenticated user found")
+				alert("Please sign in to save your progress.")
+				return
+			}
 
 			const question = questions.find((q) => q.id === questionId)
 			if (!question) return
@@ -334,21 +341,33 @@ function QuestionsContent() {
 			}))
 
 			// Save to database with attempt tracking
+			const upsertData = {
+				user_id: user.id,
+				question_id: questionId,
+				selected_answer: userAnswer.selected_answer,
+				is_correct: isCorrect,
+				answered_at: userAnswer.answered_at.toISOString(),
+				submitted: true,
+				attempts: currentAttempts + 1,
+				correct_attempts: currentCorrectAttempts + (isCorrect ? 1 : 0),
+			}
+			
+			console.log("Attempting to save answer with data:", upsertData)
+			
 			const { error: upsertError } = await supabase
 				.from("user_progress")
-				.upsert({
-					user_id: user.id,
-					question_id: questionId,
-					selected_answer: userAnswer.selected_answer,
-					is_correct: isCorrect,
-					last_attempted_at: userAnswer.answered_at.toISOString(),
-					submitted: true,
-					attempts: currentAttempts + 1,
-					correct_attempts: currentCorrectAttempts + (isCorrect ? 1 : 0),
+				.upsert(upsertData, {
+					onConflict: 'user_id,question_id'
 				})
 
 			if (upsertError) {
 				console.error("Error saving answer:", upsertError)
+				console.error("Error details:", {
+					message: upsertError.message,
+					details: upsertError.details,
+					hint: upsertError.hint,
+					code: upsertError.code
+				})
 				alert("Error saving answer. Please try again.")
 			}
 		} catch (error) {
@@ -1008,11 +1027,13 @@ function QuestionsContent() {
 																question_id: question.id,
 																selected_answer: newAnswer.selected_answer,
 																is_correct: newAnswer.is_correct,
-																last_attempted_at:
+																answered_at:
 																	newAnswer.answered_at.toISOString(),
 																submitted: false,
 																attempts: 0, // Will be updated when submitted
 																correct_attempts: 0, // Will be updated when submitted
+															}, {
+																onConflict: 'user_id,question_id'
 															})
 														}
 													} catch (error) {
